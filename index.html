@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>SWEET DAY 手作甜點訂購</title>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: { primary: '#D4A373', secondary: '#FAEDCD', accent: '#E63946', dark: '#4A4A4A' },
+                    fontFamily: { sans: ['Noto Sans TC', 'sans-serif'] },
+                    padding: { 'safe-bottom': 'env(safe-area-inset-bottom)' }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { background-color: #f8fafc; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+        .app-container { max-width: 480px; margin: 0 auto; background-color: #ffffff; min-height: 100vh; position: relative; padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .loading-overlay { position: fixed; inset: 0; background: rgba(255,255,255,0.9); z-index: 100; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+        /* 頁面切換動畫 */
+        .fade-enter-active, .fade-leave-active { transition: opacity 0.2s ease; }
+        .fade-enter-from, .fade-leave-to { opacity: 0; }
+    </style>
+</head>
+<body>
+
+<div id="app" class="app-container text-dark font-sans">
+    
+    <div v-if="isLoading" class="loading-overlay">
+        <i class="fa-solid fa-circle-notch fa-spin text-4xl text-primary mb-3"></i>
+        <p class="font-bold text-gray-600">正在傳送訂單...</p>
+        <p class="text-xs text-gray-400 mt-2">請稍候，不要關閉視窗</p>
+    </div>
+
+    <header class="sticky top-0 z-40 bg-white/90 backdrop-blur-md shadow-sm px-5 py-4 flex justify-between items-center">
+        <div>
+            <h1 class="text-xl font-bold tracking-widest text-primary">SWEET DAY</h1>
+            <p class="text-[10px] text-gray-400 tracking-wider">手作甜點專門店</p>
+        </div>
+        <button @click="switchTab('admin')" class="w-10 h-10 flex items-center justify-center text-gray-300 hover:text-primary transition-colors rounded-full">
+            <i class="fa-solid fa-user-gear text-lg"></i>
+        </button>
+    </header>
+
+    <main class="p-4">
+        <transition name="fade" mode="out-in">
+            
+            <div v-if="currentTab === 'menu'" key="menu" class="space-y-6 pb-6">
+                <section v-for="(category, catIndex) in products" :key="catIndex">
+                    <div class="flex items-center mb-3">
+                        <div class="w-1 h-5 bg-primary rounded-full mr-2"></div>
+                        <h2 class="text-lg font-bold text-dark">{{ category.name }}</h2>
+                        <span class="ml-2 text-[11px] text-primary bg-secondary px-2 py-0.5 rounded-full font-medium">{{ category.desc }}</span>
+                    </div>
+                    <div class="space-y-3">
+                        <div v-for="item in category.items" :key="item.id" class="flex items-center justify-between bg-white p-3 rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.04)] border border-gray-50">
+                            <div class="flex-1 pr-4">
+                                <h3 class="font-medium text-dark text-[15px]">{{ item.name }}</h3>
+                                <div class="mt-1 text-primary font-bold text-lg"><span class="text-sm">$</span>{{ item.price }}</div>
+                            </div>
+                            <div class="flex items-center bg-gray-50 rounded-full p-1 shadow-inner">
+                                <button @click="updateCart(item, -1)" :disabled="!cart[item.id]" class="w-8 h-8 flex items-center justify-center rounded-full text-gray-400 disabled:opacity-30 active:bg-gray-200 transition"><i class="fa-solid fa-minus text-xs"></i></button>
+                                <span class="w-8 text-center font-bold text-dark">{{ cart[item.id] || 0 }}</span>
+                                <button @click="updateCart(item, 1)" class="w-8 h-8 flex items-center justify-center rounded-full bg-white text-primary shadow-sm active:shadow-none transition"><i class="fa-solid fa-plus text-xs"></i></button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <div class="relative h-px bg-gray-200 my-8"><span class="absolute left-1/2 -translate-x-1/2 -top-3 bg-white px-4 text-gray-300 text-sm">填寫訂單</span></div>
+
+                <section class="bg-white rounded-3xl shadow-[0_4px_15px_rgba(0,0,0,0.05)] border border-gray-100 p-6 relative overflow-hidden">
+                    <div class="absolute -top-10 -right-10 w-24 h-24 bg-secondary/30 rounded-full blur-xl pointer-events-none"></div>
+                    <h2 class="text-lg font-bold mb-5 flex items-center text-dark relative z-10"><i class="fa-solid fa-envelope mr-2 text-primary"></i> 訂購資料</h2>
+
+                    <form @submit.prevent="submitOrder" class="space-y-4 relative z-10">
+                        <div>
+                            <label class="block text-xs font-medium text-gray-500 mb-1 ml-1">姓名 <span class="text-accent">*</span></label>
+                            <input v-model="form.name" required type="text" placeholder="請輸入姓名" class="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-gray-500 mb-1 ml-1">電話 <span class="text-accent">*</span></label>
+                            <input v-model="form.phone" required type="tel" placeholder="請輸入電話" class="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-gray-500 mb-1 ml-1">預計取貨時間 <span class="text-accent">*</span></label>
+                            <input v-model="form.time" required type="datetime-local" class="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition text-gray-600">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-gray-500 mb-1 ml-1">取貨方式</label>
+                            <div class="flex bg-gray-100 p-1 rounded-xl">
+                                <button type="button" @click="form.method = '面交'" :class="form.method === '面交' ? 'bg-white text-primary shadow-sm font-bold' : 'text-gray-500'" class="flex-1 py-2.5 rounded-lg text-sm transition-all duration-300">面交自取</button>
+                                <button type="button" @click="form.method = '711'" :class="form.method === '711' ? 'bg-white text-primary shadow-sm font-bold' : 'text-gray-500'" class="flex-1 py-2.5 rounded-lg text-sm transition-all duration-300">711店到店</button>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-gray-500 mb-1 ml-1">備註</label>
+                            <textarea v-model="form.note" rows="2" placeholder="如有特殊需求..." class="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition resize-none"></textarea>
+                        </div>
+
+                        <div class="mt-8 pt-6 border-t border-dashed border-gray-200">
+                            <div class="flex justify-between items-end mb-4">
+                                <span class="text-gray-500 font-medium">總金額</span>
+                                <div class="text-3xl font-extrabold text-accent"><span class="text-lg">$</span>{{ totalPrice }}</div>
+                            </div>
+                            <button type="submit" class="w-full bg-dark text-white font-bold text-lg py-3.5 rounded-xl shadow-lg hover:bg-black active:scale-[0.98] transition-all flex justify-center items-center gap-2">
+                                <span>送出訂單</span>
+                                <i class="fa-solid fa-paper-plane"></i>
+                            </button>
+                            <p class="text-xs text-center text-gray-400 mt-3">按下後，系統將自動發送訂單至您的信箱</p>
+                        </div>
+                    </form>
+                </section>
+            </div>
+
+            <div v-if="currentTab === 'info'" key="info" class="space-y-5">
+                <div class="bg-rose-50 border border-rose-100 p-5 rounded-2xl flex items-start">
+                    <i class="fa-solid fa-triangle-exclamation text-accent text-xl mr-3 mt-0.5"></i>
+                    <div><h3 class="font-bold text-accent mb-1">小提醒</h3><p class="text-sm text-rose-800">雪𝐐餅﹝經典原味﹞與﹝經典蔓越莓﹞含堅果。</p></div>
+                </div>
+                <div class="bg-white p-6 rounded-3xl shadow-sm border border-gray-50">
+                    <h3 class="font-bold text-lg text-primary mb-4"><i class="fa-solid fa-truck-fast mr-2"></i> 取貨方式</h3>
+                    <ul class="space-y-3 text-sm text-gray-600">
+                        <li><strong class="text-dark">面交自取：</strong>私訊確認地點。</li>
+                        <li><strong class="text-dark">711店到店：</strong>滿 <span class="text-accent font-bold text-base">$1500</span> 免運。</li>
+                    </ul>
+                </div>
+                <div class="bg-white p-6 rounded-3xl shadow-sm border border-gray-50">
+                    <h3 class="font-bold text-lg text-primary mb-4"><i class="fa-regular fa-clock mr-2"></i> 保存期限</h3>
+                    <div class="flex gap-4 mb-3">
+                        <div class="flex-1 bg-secondary/40 p-3 rounded-xl text-center"><div class="text-xs text-primary">常溫</div><div class="font-bold text-2xl text-dark">5 天</div></div>
+                        <div class="flex-1 bg-blue-50 p-3 rounded-xl text-center"><div class="text-xs text-blue-600">冷藏</div><div class="font-bold text-2xl text-dark">7 天</div></div>
+                    </div>
+                </div>
+            </div>
+
+            <div v-if="currentTab === 'admin'" key="admin" class="space-y-5">
+                <div v-if="!isAdmin" class="bg-white p-8 rounded-3xl shadow-sm border border-gray-50 text-center mt-10">
+                    <h2 class="text-lg font-bold mb-2">後台登入</h2>
+                    <input v-model="passwordInput" type="tel" placeholder="密碼 6630" class="w-full bg-gray-50 border rounded-xl px-4 py-3 text-center mb-4">
+                    <button @click="if(passwordInput==='6630'){isAdmin=true;passwordInput=''}else{alert('密碼錯誤')}" class="w-full bg-primary text-white font-bold py-3 rounded-xl">登入</button>
+                </div>
+                <div v-else>
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 class="text-xl font-bold">本機訂單紀錄</h2>
+                        <button @click="isAdmin=false" class="text-sm text-gray-400 bg-gray-100 px-3 py-1 rounded-full">登出</button>
+                    </div>
+                    <div class="bg-amber-50 p-3 rounded-lg text-xs text-amber-700 mb-5">提醒：此紀錄僅存於這支手機，若清除網頁快取會消失。完整的訂單請查看您的 Email 信箱。</div>
+                    <div class="bg-dark text-secondary p-5 rounded-2xl shadow-lg mb-6 flex justify-between items-center">
+                        <div><div class="text-sm opacity-80">累計營業額</div><div class="text-3xl font-bold">${{ totalRevenue }}</div></div>
+                        <div class="text-right"><div class="text-sm opacity-80">訂單數</div><div class="text-xl font-bold">{{ localOrders.length }} 筆</div></div>
+                    </div>
+                    <div v-for="(order, index) in localOrders" :key="index" class="bg-white rounded-2xl p-4 shadow-sm border border-gray-50 mb-3 relative">
+                        <div class="flex justify-between border-b pb-2 mb-2">
+                            <span class="font-bold">{{ order.name }}</span><span class="text-accent font-bold">${{ order.total }}</span>
+                        </div>
+                        <div class="text-sm text-gray-600 whitespace-pre-wrap">{{ order.itemsSummary }}</div>
+                        <div class="text-xs text-gray-400 mt-2">{{ order.createdAt }}</div>
+                        <button @click="localOrders.splice(index, 1); saveLocal()" class="absolute top-4 right-4 text-gray-300 hover:text-red-400"><i class="fa-solid fa-trash"></i></button>
+                    </div>
+                </div>
+            </div>
+
+        </transition>
+    </main>
+
+    <nav class="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur shadow-[0_-2px_10px_rgba(0,0,0,0.05)] border-t border-gray-50 px-4 py-2 pb-safe-bottom z-40 max-w-[480px] mx-auto flex justify-around">
+        <button @click="switchTab('menu')" :class="currentTab==='menu'?'text-primary':'text-gray-300'" class="flex flex-col items-center w-full py-1 group"><i class="fa-solid fa-store text-xl mb-1 transition group-active:scale-90"></i><span class="text-[10px] font-medium">訂購</span></button>
+        <button @click="switchTab('info')" :class="currentTab==='info'?'text-primary':'text-gray-300'" class="flex flex-col items-center w-full py-1 group"><i class="fa-solid fa-circle-info text-xl mb-1 transition group-active:scale-90"></i><span class="text-[10px] font-medium">須知</span></button>
+    </nav>
+</div>
+
+<script>
+    // ✅ 已設定您的信箱
+    const SELLER_EMAIL = 'vicky960111@gmail.com';
+
+    const { createApp } = Vue
+    createApp({
+        data() {
+            return {
+                currentTab: 'menu',
+                isAdmin: false,
+                isLoading: false,
+                passwordInput: '',
+                // 產品資料
+                products: [
+                    { name: '雪𝐐餅', desc: '120g/包 (双莓150g)', items: [ { id: 'sq1', name: '經典原味（堅果）', price: 150 }, { id: 'sq2', name: '經典蔓越莓（內含堅果）', price: 150 }, { id: 'sq3', name: '𝐎𝐑𝐄𝐎', price: 150 }, { id: 'sq4', name: '綜合（原味&蔓越莓&OREO）', price: 150 }, { id: 'sq5', name: '🍓双莓（草莓₊蔓越莓）', price: 200 } ]},
+                    { name: '牛軋餅', desc: '120g/包', items: [ { id: 'ng1', name: '經典原味', price: 150 }, { id: 'ng2', name: '經典蔓越莓', price: 150 }, { id: 'ng3', name: '綜合（原味&蔓越莓）', price: 150 } ]}
+                ],
+                cart: {},
+                form: { name: '', phone: '', time: '', method: '面交', note: '' },
+                // 本地訂單 (僅供手機端記帳參考)
+                localOrders: JSON.parse(localStorage.getItem('sweet_day_local_orders') || '[]')
+            }
+        },
+        computed: {
+            totalPrice() { let t=0; this.products.forEach(c=>c.items.forEach(i=>{if(this.cart[i.id])t+=i.price*this.cart[i.id]})); return t; },
+            totalRevenue() { return this.localOrders.reduce((s,o)=>s+o.total,0); }
+        },
+        methods: {
+            switchTab(tab) { this.currentTab = tab; window.scrollTo({ top: 0, behavior: 'smooth' }); },
+            updateCart(item, n) { const v=(this.cart[item.id]||0)+n; if(v>=0) this.cart[item.id]=v; },
+            saveLocal() { localStorage.setItem('sweet_day_local_orders', JSON.stringify(this.localOrders)); },
+            
+            async submitOrder() {
+                if(this.totalPrice === 0) return alert('購物車是空的喔！');
+                
+                this.isLoading = true;
+                
+                // 1. 整理商品文字
+                let itemsSummary = "";
+                this.products.forEach(cat => cat.items.forEach(item => {
+                    if(this.cart[item.id] > 0) itemsSummary += `${item.name} x ${this.cart[item.id]} ($${item.price * this.cart[item.id]})\n`;
+                }));
+
+                // 2. 準備傳送資料
+                const formData = new FormData();
+                formData.append('email', SELLER_EMAIL); 
+                formData.append('_subject', `新訂單通知 - ${this.form.name}`); 
+                formData.append('_template', 'table'); 
+                formData.append('_captcha', 'false'); 
+                
+                // 欄位內容
+                formData.append('訂購人姓名', this.form.name);
+                formData.append('聯絡電話', this.form.phone);
+                formData.append('預計取貨', this.form.time.replace('T', ' '));
+                formData.append('取貨方式', this.form.method);
+                formData.append('購買項目', itemsSummary);
+                formData.append('備註事項', this.form.note || '無');
+                formData.append('訂單總金額', `$${this.totalPrice}`);
+
+                try {
+                    // 3. 發送請求到 FormSubmit
+                    await fetch(`https://formsubmit.co/ajax/${SELLER_EMAIL}`, {
+                        method: 'POST',
+                        body: formData
+                    });
+
+                    // 4. 成功後處理
+                    // 存入本地記帳
+                    this.localOrders.unshift({ 
+                        name: this.form.name, 
+                        total: this.totalPrice, 
+                        itemsSummary: itemsSummary, 
+                        createdAt: new Date().toLocaleString() 
+                    });
+                    this.saveLocal();
+                    
+                    alert('✅ 訂單已發送！請留意我們會主動聯繫您。');
+                    this.cart = {}; 
+                    this.form.note = '';
+                    
+                } catch (error) {
+                    alert('❌ 傳送失敗，請檢查網路連線。');
+                    console.error(error);
+                } finally {
+                    this.isLoading = false;
+                }
+            }
+        }
+    }).mount('#app')
+</script>
+</body>
+</html>
